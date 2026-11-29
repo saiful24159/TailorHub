@@ -71,9 +71,9 @@ alter table public.admin_audit_log enable row level security;
 drop policy if exists "customer read own refund requests" on public.refund_requests;
 create policy "customer read own refund requests" on public.refund_requests
   for select using (customer_id = auth.uid() or public.is_admin());
-drop policy if exists "admin read seller refund requests" on public.refund_requests;
-create policy "admin read seller refund requests" on public.refund_requests
-  for select using (public.is_admin());
+drop policy if exists "seller read assigned refund requests" on public.refund_requests;
+create policy "seller read assigned refund requests" on public.refund_requests
+  for select using (seller_id = auth.uid() or public.is_admin());
 
 drop policy if exists "seller read own ledger" on public.seller_ledger;
 create policy "seller read own ledger" on public.seller_ledger
@@ -197,7 +197,6 @@ begin
         values (v_order.seller_id,v_order.id,p_request_id,'additional_penalty',p_additional_penalty,
           coalesce(nullif(trim(p_admin_note),''),'Additional penalty under seller agreement'),auth.uid());
     end if;
-    update public.orders set payment_status='pending' where id=v_order.id;
   else
     update public.refund_requests
       set status='rejected', admin_note=p_admin_note, decided_by=auth.uid(),
