@@ -213,3 +213,34 @@ grant execute on function public.admin_decide_refund(uuid,boolean,text,numeric) 
 
 comment on table public.refund_requests is 'Customer refund claims. Approval is not proof that the payment provider has transferred funds.';
 comment on table public.seller_ledger is 'Auditable seller accounting ledger; not a direct bank-debit instruction.';
+
+
+-- Sellers must never begin work on unpaid orders.
+create or replace function public.seller_update_order_status(
+  p_order_id uuid,
+  p_new_status public.order_status,
+  p_note text default null
+)
+returns void language plpgsql security definer set search_path = public
+as $$
+declare
+  v_old_status public.order_status;
+  v_payment_status public.payment_status;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if not public.is_approved_seller() then raise exception 'Approved seller account required'; end if;
+  select status,payment_status into v_old_status,v_payment_status
+    from public.orders where id=p_order_id and seller_id=auth.uid() for update;
+  if not found then raise exception 'Order not found for this seller'; end if;
+  if v_payment_status <> 'paid' then raise exception 'Order must be fully paid before production'; end if;
+  if p_new_status not in ('measurement_review','confirmed','stitching','quality_check','ready','dispatched','delivered','cancelled') then
+    raise exception 'Invalid seller status';
+  end if;
+  if v_old_status in ('delivered','cancelled') then raise exception 'This order is already closed'; end if;
+  update public.orders set status=p_new_status,updated_at=now() where id=p_order_id;
+  insert into public.order_status_history(order_id,changed_by,status,note)
+    values(p_order_id,auth.uid(),p_new_status,nullif(trim(p_note),''));
+end;
+$$;
+revoke all on function public.seller_update_order_status(uuid,public.order_status,text) from public;
+grant execute on function public.seller_update_order_status(uuid,public.order_status,text) to authenticated;
