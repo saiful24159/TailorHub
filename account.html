@@ -36,7 +36,7 @@ else $("measurements").innerHTML=measurements.data.map(m=>'<div class="row"><spa
 const statuses={placed:"অর্ডার করা হয়েছে",measurement_review:"মাপ যাচাই",confirmed:"নিশ্চিত",stitching:"সেলাই চলছে",quality_check:"মান যাচাই",ready:"প্রস্তুত",dispatched:"পাঠানো হয়েছে",delivered:"ডেলিভারি সম্পন্ন",cancelled:"বাতিল"};
 if(orders.error)$("orders").textContent="অর্ডার লোড হয়নি: "+orders.error.message;
 else if(!orders.data.length)$("orders").innerHTML='<p class="empty">এখনো কোনো অর্ডার নেই।</p>';
-else $("orders").innerHTML=orders.data.map(o=>'<div class="row"><span>'+esc(o.order_number)+'<br><small>'+esc(statuses[o.status]||o.status)+'</small></span><b>৳ '+Number(o.total).toLocaleString("bn-BD")+'</b></div>').join("");
+else $("orders").innerHTML=orders.data.map(o=>'<div class="row"><span>'+esc(o.order_number)+'<br><small>'+esc(statuses[o.status]||o.status)+' · পেমেন্ট: '+esc(o.payment_status)+'</small></span><span><b>৳ '+Number(o.total).toLocaleString("bn-BD")+'</b><br>'+(o.payment_status==="paid"?'<small>পরিশোধিত</small>':'<a href="payment.html?order_id='+encodeURIComponent(o.id)+'">এখন পেমেন্ট করুন</a>')+'</span></div>').join("");
 $("state").textContent="লগইন করা হয়েছে: "+user.email;
 })().catch(e=>{document.getElementById("state").textContent="সমস্যা হয়েছে: "+e.message;});
 </script></body></html>
