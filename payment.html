@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171326"><title>পেমেন্ট — TailorHub</title>
+<style>
+:root{--bg:#100e19;--card:#201b30;--line:#403650;--muted:#c4bbd3;--pink:#f05aa6;--purple:#8c6bff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#392452,transparent 40%),var(--bg);color:#fff;font-family:system-ui,"Noto Sans Bengali",sans-serif}
+main{max-width:620px;margin:40px auto;padding:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px}
+.logo{font-size:25px;font-weight:900;margin-bottom:24px}.logo span{color:var(--pink)}.muted{color:var(--muted);line-height:1.7}
+button{border:0;border-radius:12px;padding:14px 18px;background:linear-gradient(110deg,var(--purple),var(--pink));color:#fff;font-weight:800;width:100%;font-size:16px;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}.amount{font-size:32px;font-weight:900;color:#ff9bce;margin:10px 0}
+.notice{padding:14px;border:1px solid #59466d;background:#2b2339;border-radius:13px;margin:16px 0;line-height:1.7}
+a{color:#e4caff}.status{margin-top:16px;line-height:1.7;overflow-wrap:anywhere}
+</style></head>
+<body><main><div class="logo">Tailor<span>Hub</span></div><div class="card">
+<h1>নিরাপদ পেমেন্ট</h1><p class="muted">আপনার অর্ডারের তথ্য যাচাই করে পেমেন্ট সম্পন্ন করুন। পেমেন্ট হবে SSLCOMMERZ-এর নিরাপদ Hosted Checkout পেজে।</p>
+<div id="order" class="notice">অর্ডারের তথ্য লোড হচ্ছে...</div>
+<button id="pay" disabled>পেমেন্ট করুন</button>
+<div id="status" class="status" aria-live="polite"></div>
+<p class="muted"><a href="account.html">আমার অ্যাকাউন্টে ফিরে যান</a></p>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script>
+(async()=>{
+ const $=id=>document.getElementById(id);
+ const params=new URLSearchParams(location.search);
+ const result=params.get("result");
+ const messages={success:"পেমেন্ট যাচাই সম্পন্ন হয়েছে। আপনার অর্ডারের পেমেন্ট স্ট্যাটাস অ্যাকাউন্টে দেখুন।",failed:"পেমেন্ট সম্পন্ন হয়নি। চাইলে আবার চেষ্টা করুন।",invalid:"পেমেন্টের তথ্য পাওয়া যায়নি।", "not-found":"লেনদেনের রেকর্ড পাওয়া যায়নি।","verification-error":"পেমেন্ট যাচাই করা যায়নি। সাপোর্টে যোগাযোগ করুন।","order-mismatch":"অর্ডার ও পেমেন্টের তথ্য মেলেনি।","update-error":"পেমেন্ট যাচাই হয়েছে, কিন্তু অর্ডার আপডেটে সমস্যা হয়েছে। সাপোর্টে যোগাযোগ করুন।",error:"পেমেন্ট প্রক্রিয়ায় সমস্যা হয়েছে।"};
+ if(result){$("status").textContent=messages[result]||"পেমেন্ট প্রক্রিয়া সম্পন্ন হয়েছে।";$("pay").style.display="none";$("order").textContent="পেমেন্ট ফলাফল";return;}
+ if(!window.supabase||!window.TAILORHUB_SUPABASE_URL||!window.TAILORHUB_SUPABASE_ANON_KEY){$("order").textContent="Supabase সংযোগ করা হয়নি।";return;}
+ const db=window.supabase.createClient(window.TAILORHUB_SUPABASE_URL,window.TAILORHUB_SUPABASE_ANON_KEY);
+ const {data:{session}}=await db.auth.getSession();
+ if(!session){$("order").innerHTML='পেমেন্টের আগে লগইন করুন। <a href="index.html">লগইন পেজে যান</a>।';return;}
+ const orderId=params.get("order_id");
+ if(!orderId){$("order").textContent="অর্ডার আইডি পাওয়া যায়নি।";return;}
+ const {data:order,error}=await db.from("orders").select("id,order_number,total,currency,payment_status").eq("id",orderId).eq("customer_id",session.user.id).maybeSingle();
+ if(error||!order){$("order").textContent="অর্ডার পাওয়া যায়নি অথবা আপনার অনুমতি নেই।";return;}
+ $("order").innerHTML="<b>অর্ডার:</b> "+String(order.order_number)+"<br><b>অবস্থা:</b> "+(order.payment_status==="paid"?"পরিশোধিত":"অপরিশোধিত");
+ $("order").innerHTML+="<div class='amount'>৳ "+Number(order.total).toLocaleString("bn-BD")+"</div>";
+ if(order.payment_status==="paid"){$("status").textContent="এই অর্ডারের পেমেন্ট ইতিমধ্যে সম্পন্ন হয়েছে।";return;}
+ $("pay").disabled=false;
+ $("pay").onclick=async()=>{
+  $("pay").disabled=true;$("pay").textContent="পেমেন্ট সেশন তৈরি হচ্ছে...";
+  try{
+   const {data:{session:current}}=await db.auth.getSession();
+   const response=await fetch(window.TAILORHUB_SUPABASE_URL+"/functions/v1/payment-init",{
+    method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current.access_token,"apikey":window.TAILORHUB_SUPABASE_ANON_KEY},
+    body:JSON.stringify({order_id:order.id})
+   });
+   const data=await response.json();
+   if(!response.ok||!data.checkout_url)throw new Error(data.error||"পেমেন্ট শুরু করা যায়নি।");
+   location.href=data.checkout_url;
+  }catch(e){$("status").textContent=e.message;$("pay").disabled=false;$("pay").textContent="আবার চেষ্টা করুন";}
+ };
+})().catch(e=>{document.getElementById("status").textContent="সমস্যা: "+e.message;});
+</script></body></html>
